@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz – Habilidades Relacionais</title>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial, Helvetica, sans-serif;
+  color:#fff;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:linear-gradient(180deg,#7fdc8d,#2e7d32);
+}
+.hidden{display:none}
+.card{
+  width:95%;
+  max-width:900px;
+  background:rgba(0,0,0,.75);
+  padding:25px;
+  border-radius:18px;
+  box-shadow:0 0 30px #00ff88aa;
+  text-align:center;
+}
+button{
+  width:100%;
+  max-width:320px;
+  padding:15px;
+  margin:8px auto;
+  border:none;
+  border-radius:12px;
+  background:linear-gradient(45deg,#7CFFB2,#2ecc71);
+  font-weight:bold;
+  cursor:pointer;
+}
+.option{
+  background:#1e4f38;
+  padding:15px;
+  margin:10px 0;
+  border-radius:12px;
+  cursor:pointer;
+}
+.option:hover{background:#7CFFB2;color:#000}
+.timer{font-size:1.3rem;color:#7CFFB2}
+input,select{
+  width:90%;
+  max-width:280px;
+  padding:12px;
+  border-radius:8px;
+  border:none;
+  margin:10px auto;
+}
+ul{list-style:none;padding:0}
+.qrBox{
+  background:#fff;
+  padding:15px;
+  border-radius:12px;
+  display:inline-block;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card" id="startScreen">
+  <h1>🌱 Quiz – Habilidades Relacionais</h1>
+  <input id="playerName" placeholder="Nome do aluno">
+  <button onclick="startGame('facil')">Fácil</button>
+  <button onclick="startGame('medio')">Médio</button>
+  <button onclick="startGame('dificil')">Difícil</button>
+  <hr>
+  <button onclick="openProfessor()">👨‍🏫 Modo Professor</button>
+</div>
+
+<div class="card hidden" id="quizScreen">
+  <h2 id="questionText"></h2>
+  <div class="timer">⏱ <span id="time">30</span>s</div>
+  <div id="options"></div>
+</div>
+
+<div class="card hidden" id="endScreen">
+  <h2>Fim do jogo 🌿</h2>
+  <p>Pontuação: <span id="scoreText"></span></p>
+  <button onclick="saveScore()">Salvar no ranking</button>
+  <button onclick="location.reload()">Voltar</button>
+</div>
+
+<div class="card hidden" id="professorScreen">
+  <h2>👨‍🏫 Painel do Professor</h2>
+  <div class="qrBox" id="qrcode"></div>
+  <br><br>
+  <select id="levelSelect">
+    <option value="facil">Fácil</option>
+    <option value="medio">Médio</option>
+    <option value="dificil">Difícil</option>
+  </select>
+  <button onclick="clearRanking()">Limpar ranking</button>
+  <button onclick="location.reload()">Sair</button>
+</div>
+
+<script>
+// Firebase
+firebase.initializeApp({
+  apiKey:"AIzaSyAyqPIhivM__fcIAY6Kz2uIsjAfNR5_iyU",
+  authDomain:"quiz-habilidades-relacionais.firebaseapp.com",
+  projectId:"quiz-habilidades-relacionais"
+});
+const db=firebase.firestore();
+
+// ELEMENTOS
+const startScreen=document.getElementById("startScreen");
+const quizScreen=document.getElementById("quizScreen");
+const endScreen=document.getElementById("endScreen");
+const professorScreen=document.getElementById("professorScreen");
+const questionText=document.getElementById("questionText");
+const optionsDiv=document.getElementById("options");
+const timeSpan=document.getElementById("time");
+const scoreText=document.getElementById("scoreText");
+
+// PERGUNTAS (30)
+const questions={
+facil:[
+{q:"O que significa respeitar os colegas?",o:["Ouvir e tratar com educação","Ignorar opiniões","Mandar nos outros","Concordar com tudo"],a:0},
+{q:"Qual atitude ajuda na boa convivência?",o:["Dialogar com calma","Gritar","Evitar conversar","Criar conflitos"],a:0},
+{q:"O que é empatia?",o:["Se colocar no lugar do outro","Pensar só em si","Ignorar sentimentos","Criticar"],a:0},
+{q:"Trabalhar em equipe significa:",o:["Colaborar","Competir","Mandar","Ignorar opiniões"],a:0},
+{q:"Boa comunicação é:",o:["Clara e respeitosa","Confusa","Agressiva","Autoritária"],a:0},
+{q:"Ouvir o outro demonstra:",o:["Respeito","Fraqueza","Indiferença","Superioridade"],a:0},
+{q:"Resolver conflitos é:",o:["Conversar","Brigar","Ignorar","Punir"],a:0},
+{q:"Ser educado ajuda a:",o:["Criar ambiente melhor","Criar conflitos","Isolar","Mandar"],a:0},
+{q:"Cumprimentar pessoas demonstra:",o:["Cordialidade","Arrogância","Falsidade","Indiferença"],a:0},
+{q:"Atitude positiva é:",o:["Ajudar","Criticar","Ignorar","Ser pessimista"],a:0}
+],
+medio:[
+{q:"Habilidade essencial para resolver conflitos?",o:["Comunicação assertiva","Autoritarismo","Impulsividade","Silêncio"],a:0},
+{q:"Feedback construtivo é:",o:["Ajuda no desenvolvimento","Humilha","Desmotiva","Expõe erros"],a:0},
+{q:"Grupo diverso exige:",o:["Respeito","Imposição","Exclusão","Conflitos"],a:0},
+{q:"Autocontrole emocional ajuda a:",o:["Evitar conflitos","Criar brigas","Ignorar regras","Ser agressivo"],a:0},
+{q:"Escuta ativa é:",o:["Ouvir com atenção","Interromper","Ignorar","Pensar só em responder"],a:0},
+{q:"Liderança positiva é:",o:["Exemplo e diálogo","Medo","Autoridade","Punição"],a:0},
+{q:"Respeitar limites é:",o:["Fundamental","Fraqueza","Opcional","Desnecessário"],a:0},
+{q:"Cooperação gera:",o:["Melhores resultados","Conflitos","Desorganização","Falta de foco"],a:0},
+{q:"Comunicação não violenta busca:",o:["Diálogo","Ataque","Dominação","Discussão"],a:0},
+{q:"Flexibilidade ajuda a:",o:["Adaptar-se","Criar conflitos","Impor regras","Resistir"],a:0}
+],
+dificil:[
+{q:"Inteligência emocional contribui para:",o:["Relações saudáveis","Conflitos","Impulsividade","Falta de empatia"],a:0},
+{q:"Ambiente saudável depende de:",o:["Respeito","Medo","Competição extrema","Silêncio"],a:0},
+{q:"Mediação de conflitos visa:",o:["Soluções equilibradas","Culpar","Punir","Ignorar"],a:0},
+{q:"Empatia no trabalho permite:",o:["Cooperação","Isolamento","Autoridade","Desmotivação"],a:0},
+{q:"Boa comunicação reduz:",o:["Mal-entendidos","Produtividade","Engajamento","Colaboração"],a:0},
+{q:"Resiliência emocional é:",o:["Lidar com desafios","Desistir","Ignorar","Evitar"],a:0},
+{q:"Valorizar pessoas gera:",o:["Motivação","Conflitos","Desinteresse","Competição negativa"],a:0},
+{q:"Clima positivo favorece:",o:["Bem-estar","Estresse","Desconfiança","Rotatividade"],a:0},
+{q:"Gestão eficaz envolve:",o:["Diálogo","Autoridade","Silêncio","Punição"],a:0},
+{q:"Habilidades relacionais impactam:",o:["Convivência","Só técnica","Hierarquia","Controle"],a:0}
+]
+};
+
+let level="",index=0,score=0,time=30,timer,player="";
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+}
+
+function startGame(lvl){
+  player=document.getElementById("playerName").value||"Aluno";
+  level=lvl;index=0;score=0;
+  startScreen.classList.add("hidden");
+  quizScreen.classList.remove("hidden");
+  loadQuestion();
+}
+
+function loadQuestion(){
+  clearInterval(timer);
+  time=30;
+  timeSpan.textContent=time;
+  timer=setInterval(()=>{
+    time--;
+    timeSpan.textContent=time;
+    if(time<=0)next();
+  },1000);
+
+  const q=questions[level][index];
+  questionText.textContent=q.q;
+  optionsDiv.innerHTML="";
+
+  let opts=q.o.map((t,i)=>({t,ok:i===q.a}));
+  shuffle(opts);
+
+  opts.forEach(o=>{
+    const d=document.createElement("div");
+    d.className="option";
+    d.textContent=o.t;
+    d.onclick=()=>{if(o.ok)score+=10;next()};
+    optionsDiv.appendChild(d);
+  });
+}
+
+function next(){
+  clearInterval(timer);
+  index<questions[level].length-1?(index++,loadQuestion()):endGame();
+}
+
+function endGame(){
+  quizScreen.classList.add("hidden");
+  endScreen.classList.remove("hidden");
+  scoreText.textContent=score;
+}
+
+function saveScore(){
+  db.collection("ranking").add({name:player,score,level});
+  location.reload();
+}
+
+function openProfessor(){
+  const senha=prompt("Senha do professor:");
+  if(senha!=="1234")return alert("Senha incorreta");
+  startScreen.classList.add("hidden");
+  professorScreen.classList.remove("hidden");
+  new QRCode(document.getElementById("qrcode"),location.href);
+}
+
+function clearRanking(){
+  const lvl=document.getElementById("levelSelect").value;
+  db.collection("ranking").where("level","==",lvl).get()
+  .then(s=>s.forEach(d=>d.ref.delete()))
+  .then(()=>alert("Ranking limpo"));
+}
+</script>
+
+</body>
+</html>
